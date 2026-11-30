@@ -17,77 +17,7 @@ Writing accurate SQL queries requires familiarity with SQL syntax, dialect-speci
 
 ---
 
-## 2. Architecture
-
-The application follows a layered **Flask Application Factory** architecture with clear separation between routing, validation, prompt engineering, AI provider communication, and the presentation layer.
-
-### System Design
-
-```text
-+-------------------------------------------------------------------+
-|                        Browser Client (UI)                        |
-|  templates/index.html + static/css/style.css + Vanilla JS         |
-|  - Schema Templates & Live Editor    - SQL Syntax Highlighter     |
-|  - LocalStorage History (max 20)     - Copy / .sql Export         |
-+---------------------------------+---------------------------------+
-                                  | HTTPS / JSON (POST /api/generate-sql)
-                                  v
-+-------------------------------------------------------------------+
-|                     Flask Web Application (run.py)                |
-|  app/__init__.py (create_app, Global Error Handlers 400-500)      |
-+---------------------------------+---------------------------------+
-                                  |
-                                  v
-+-------------------------------------------------------------------+
-|                  API Blueprint (app/routes/sql_routes.py)         |
-|  - GET  /                   -> Render index.html                  |
-|  - GET  /api/health         -> Service health status              |
-|  - GET  /api/schema/default -> Default schema & allowed dialects  |
-|  - POST /api/generate-sql   -> Main Text-to-SQL endpoint          |
-+-------+-------------------------+-------------------------+-------+
-        |                         |                         |
-        v                         v                         v
-+---------------+       +-------------------+     +-----------------+
-| Rate Limiter  |       | Request Validator |     | Prompt Builder  |
-| app/          |       | app/validators/   |     | app/prompts/    |
-| extensions.py |       | request_          |     | text_to_sql_    |
-| (In-memory IP |       | validator.py      |     | prompt.py       |
-| sliding 60s)  |       | (Lengths/Dialect) |     | (Rules + Schema)|
-+---------------+       +-------------------+     +--------+--------+
-                                                           |
-                                                           v
-                        +-------------------------------------------+
-                        | SQL Orchestrator                          |
-                        | app/services/sql_generation_service.py    |
-                        | - Builds prompt, strips markdown fences,  |
-                        |   validates JSON/SQL & normalizes output  |
-                        +---------------------+---------------------+
-                                              |
-                                              v
-                        +-------------------------------------------+
-                        | Gemini AI Client                          |
-                        | app/services/gemini_service.py            |
-                        | 1. Primary: google-genai SDK              |
-                        | 2. Fallback: urllib REST call (v1beta)    |
-                        +---------------------+---------------------+
-                                              |
-                                              v
-                        +-------------------------------------------+
-                        |         Google Gemini API (Cloud)         |
-                        +-------------------------------------------+
-```
-
-### Component Breakdown
-1. **Entry & Config (`run.py`, `config.py`)**: Loads `.env` variables via `python-dotenv` and selects `DevelopmentConfig`, `TestingConfig`, or `ProductionConfig` based on `FLASK_ENV`.
-2. **App Factory (`app/__init__.py`)**: Initializes Flask, registers the `sql_bp` blueprint under `/api`, serves the UI at `/`, and defines standardized JSON error handlers (`400`, `404`, `405`, `413`, `429`, `500`).
-3. **API Layer (`app/routes/sql_routes.py`)**: Enforces IP-based rate limiting (`SimpleRateLimiter`), checks `application/json` content types, delegates validation, and maps service exceptions (`GeminiAuthError`, `GeminiRateLimitError`, `GeminiServiceError`) to HTTP status codes.
-4. **Validation (`app/validators/request_validator.py`)**: Validates `prompt` (required, non-empty, `<= 1000` chars), `schema` (optional fallback to `DEFAULT_SCHEMA`, `<= 10000` chars), and `dialect` (must belong to `ALLOWED_DIALECTS`).
-5. **Orchestration & Prompting (`app/services/sql_generation_service.py`, `app/prompts/text_to_sql_prompt.py`)**: Combines `SYSTEM_INSTRUCTION` (DQL/DML/DDL rules and JSON output contract) with the user prompt, calls `GeminiService`, strips any accidental markdown fences, and falls back gracefully if raw SQL is returned instead of JSON.
-6. **AI Provider Client (`app/services/gemini_service.py`)**: Uses the official `google-genai` SDK with `response_mime_type="application/json"`. If the SDK is unavailable (`ImportError`), it automatically falls back to a direct HTTP request via Python's standard `urllib.request`.
-
----
-
-## 3. Features
+## 2. Features
 
 - **Full SQL Statement Coverage**:
   - **DQL**: `SELECT`, `WITH` (CTEs), subqueries, window functions, aggregations, and multi-table `JOIN`s.
@@ -111,7 +41,7 @@ The application follows a layered **Flask Application Factory** architecture wit
 
 ---
 
-## 4. Technologies
+## 3. Technologies
 
 | Technology | Version | Role | Why It Was Chosen |
 | :--- | :--- | :--- | :--- |
@@ -125,7 +55,7 @@ The application follows a layered **Flask Application Factory** architecture wit
 
 ---
 
-## 5. Installation & Docker
+## 4. Installation & Docker
 
 ### Option A: Local Setup (Python Virtual Environment)
 
